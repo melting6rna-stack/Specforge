@@ -411,10 +411,10 @@ export const OrderDatabaseTab: React.FC<OrderDatabaseTabProps> = ({
       </div>
 
       {/* Main Grid: Left Categories (Droppable) & Right Table */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5 items-start">
         
-        {/* Left Column: 変更履歴 ＆ カテゴリ一覧 (3 cols) */}
-        <div className="lg:col-span-3 space-y-3">
+        {/* Left Column: 変更履歴 ＆ カテゴリ一覧 */}
+        <div className="space-y-3 min-w-0">
           
           {/* 変更履歴ボタン (カテゴリカラムの上) */}
           <button
@@ -625,8 +625,8 @@ export const OrderDatabaseTab: React.FC<OrderDatabaseTabProps> = ({
         </div>
       </div>
 
-        {/* Right Column: 機器一覧テーブル (9 cols) */}
-        <div className="lg:col-span-9 space-y-3">
+        {/* Right Column: 機器一覧テーブル */}
+        <div className="space-y-3 min-w-0">
           
           {/* Controls: Search bar & Sort Switchers */}
           <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">

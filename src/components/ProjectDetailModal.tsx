@@ -12,7 +12,10 @@ import {
   Save, 
   Calendar,
   AlertTriangle,
-  Trash2
+  Trash2,
+  FileSpreadsheet,
+  Plus,
+  RefreshCw
 } from 'lucide-react';
 import { ProjectWorkspace } from '../types';
 
@@ -22,6 +25,9 @@ interface ProjectDetailModalProps {
   onClose: () => void;
   onSave: (updated: ProjectWorkspace) => void;
   onRelinkJson?: (projectId: string) => void;
+  onCreateNewLedger?: (projectId: string) => void;
+  onRelinkLedger?: (projectId: string) => void;
+  onReconnectLedger?: (projectId: string) => void;
   onDeleteProject?: (projectId: string) => void;
 }
 
@@ -47,22 +53,23 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   onClose,
   onSave,
   onRelinkJson,
+  onCreateNewLedger,
+  onRelinkLedger,
+  onReconnectLedger,
   onDeleteProject
 }) => {
-  if (!isOpen || !project) return null;
-
   // Form states
-  const [orderNo, setOrderNo] = useState(project.orderNo || '');
-  const [name, setName] = useState(project.name || '');
-  const [clientName, setClientName] = useState(project.clientName || '');
+  const [orderNo, setOrderNo] = useState(project?.orderNo || '');
+  const [name, setName] = useState(project?.name || '');
+  const [clientName, setClientName] = useState(project?.clientName || '');
   
-  const initialCode = parseCodeParts(project.code, project.codePart1, project.codePart2);
+  const initialCode = parseCodeParts(project?.code, project?.codePart1, project?.codePart2);
   const [codePart1, setCodePart1] = useState(initialCode.c1);
   const [codePart2, setCodePart2] = useState(initialCode.c2);
 
-  const [location, setLocation] = useState(project.location || '');
-  const [department, setDepartment] = useState(project.department || '');
-  const [description, setDescription] = useState(project.description || '');
+  const [location, setLocation] = useState(project?.location || '');
+  const [department, setDepartment] = useState(project?.department || '');
+  const [description, setDescription] = useState(project?.description || '');
   const [validationError, setValidationError] = useState('');
   const [isSavedSuccess, setIsSavedSuccess] = useState(false);
 
@@ -70,7 +77,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
 
   useEffect(() => {
-    if (project) {
+    if (isOpen && project) {
       setOrderNo(project.orderNo || '');
       setName(project.name || '');
       setClientName(project.clientName || '');
@@ -86,7 +93,9 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       setIsSavedSuccess(false);
       setDeleteStep(0);
     }
-  }, [project]);
+  }, [project?.id, isOpen]);
+
+  if (!isOpen || !project) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,24 +310,105 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Section: 紐づけJSONデータベースの状態 */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px]">
-            <div className="flex items-center gap-2">
-              <HardDrive className={`w-4 h-4 shrink-0 ${project.isLinkError ? 'text-red-500' : 'text-indigo-600'}`} />
-              <div>
-                <span className="font-semibold text-slate-700">紐づけJSON正本ファイル: </span>
-                <span className="font-mono text-slate-900 font-bold">{project.linkedJsonFileName || '未紐づけ（ブラウザ内保存）'}</span>
+          {/* Section: 紐づけJSONデータベース & 紐づけJSON台帳ファイルの状態 */}
+          <div className="space-y-2.5">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <HardDrive className={`w-4 h-4 shrink-0 ${project.isLinkError ? 'text-red-500' : 'text-indigo-600'}`} />
+                <div className="min-w-0">
+                  <span className="font-semibold text-slate-700">紐づけJSON正本ファイル: </span>
+                  <span className="font-mono text-slate-900 font-bold break-all">
+                    {project.linkedJsonFileName || '未紐づけ（ブラウザ内保存）'}
+                  </span>
+                </div>
+              </div>
+              {onRelinkJson && (
+                <button
+                  type="button"
+                  onClick={() => onRelinkJson(project.id)}
+                  className="px-2.5 py-1 text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md font-medium text-[11px] transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+                >
+                  ファイル再紐づけ
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px] ${
+                project.isLedgerLinkError
+                  ? 'bg-red-50/80 border-red-200'
+                  : project.needsLedgerPermission && project.linkedLedgerFileName
+                  ? 'bg-sky-50/80 border-sky-200'
+                  : project.linkedLedgerFileName
+                  ? 'bg-indigo-50/50 border-indigo-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <FileSpreadsheet
+                  className={`w-4 h-4 shrink-0 ${
+                    project.isLedgerLinkError
+                      ? 'text-red-500'
+                      : project.needsLedgerPermission && project.linkedLedgerFileName
+                      ? 'text-sky-600'
+                      : project.linkedLedgerFileName
+                      ? 'text-indigo-600'
+                      : 'text-slate-500'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-semibold text-slate-700">紐づけJSON台帳ファイル: </span>
+                    <span className="font-mono text-slate-900 font-bold break-all">
+                      {project.linkedLedgerFileName || '未紐づけ（ブラウザ内保存）'}
+                    </span>
+                    {project.isLedgerLinkError && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-red-100 text-red-700">
+                        参照エラー
+                      </span>
+                    )}
+                    {!project.isLedgerLinkError && project.needsLedgerPermission && project.linkedLedgerFileName && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800">
+                        再接続待ち
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                {project.needsLedgerPermission && project.linkedLedgerFileName && onReconnectLedger && (
+                  <button
+                    type="button"
+                    onClick={() => onReconnectLedger(project.id)}
+                    className="px-2.5 py-1 text-white bg-sky-600 hover:bg-sky-700 rounded-md font-semibold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>連動を再開</span>
+                  </button>
+                )}
+                {onRelinkLedger && (
+                  <button
+                    type="button"
+                    onClick={() => onRelinkLedger(project.id)}
+                    className="px-2.5 py-1 text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md font-medium text-[11px] transition-colors cursor-pointer"
+                  >
+                    {project.linkedLedgerFileName ? '台帳ファイル変更' : '既存台帳を紐づけ'}
+                  </button>
+                )}
+                {onCreateNewLedger && (
+                  <button
+                    type="button"
+                    onClick={() => onCreateNewLedger(project.id)}
+                    className="px-2.5 py-1 text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 rounded-md font-semibold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                    title="新しい仕様書発行台帳JSONを作成して紐づけ"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>新規作成</span>
+                  </button>
+                )}
               </div>
             </div>
-            {onRelinkJson && (
-              <button
-                type="button"
-                onClick={() => onRelinkJson(project.id)}
-                className="px-2.5 py-1 text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md font-medium text-[11px] transition-colors cursor-pointer self-start sm:self-auto"
-              >
-                ファイル再紐づけ
-              </button>
-            )}
           </div>
 
           {/* Modal Footer Actions & 2-Cushion Deletion */}

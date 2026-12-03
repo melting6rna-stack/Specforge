@@ -238,13 +238,13 @@ export default function App() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [isSavingJson, setIsSavingJson] = useState<boolean>(false);
 
-  // Tab State (Initial Creation, Test Page & Revision are separate tabs)
+  // Tab State (Initial Creation & Revision are separate tabs)
   const [activeTab, setActiveTab] = useState<AppTab>('database');
-  const [lastSpecTab, setLastSpecTab] = useState<'spec_initial' | 'spec_initial_test' | 'spec_revision'>('spec_initial');
+  const [lastSpecTab, setLastSpecTab] = useState<'spec_initial' | 'spec_revision'>('spec_initial');
   const [adminInitialTemplateId, setAdminInitialTemplateId] = useState<string>('');
 
   const handleTabChange = useCallback((nextTab: AppTab) => {
-    if (nextTab === 'spec_initial' || nextTab === 'spec_initial_test' || nextTab === 'spec_revision') {
+    if (nextTab === 'spec_initial' || nextTab === 'spec_revision') {
       setLastSpecTab(nextTab);
     }
     setActiveTab(nextTab);
@@ -3033,7 +3033,7 @@ export default function App() {
       {/* Prominent Global Unsaved Changes Alert Banner */}
       {hasUnsavedChanges && (
         <div className="bg-amber-500 text-slate-900 text-xs py-2 px-4 shadow-sm flex items-center justify-between transition-all">
-          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
+          <div className="flex items-center gap-2 max-w-[1760px] mx-auto w-full">
             <AlertTriangle className="w-4 h-4 shrink-0 text-slate-950 font-bold" />
             <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <span className="font-medium">
@@ -3067,7 +3067,7 @@ export default function App() {
       {/* Calm Permission Resume Banner (Link IS preserved in IndexedDB across reload / new window!) */}
       {currentProject?.needsLinkPermission && !currentProject?.isLinkError && (
         <div className="bg-sky-700 text-white text-xs py-2 px-4 shadow-sm flex items-center justify-between transition-all">
-          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
+          <div className="flex items-center gap-2 max-w-[1760px] mx-auto w-full">
             <Link2 className="w-4 h-4 shrink-0 text-sky-200" />
             <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <span className="font-medium">
@@ -3098,7 +3098,7 @@ export default function App() {
       {/* Prominent Global File Link Error Alert Banner (only when genuinely missing or no handle stored) */}
       {currentProject?.isLinkError && (
         <div className="bg-red-600 text-white text-xs py-2.5 px-4 shadow-md flex items-center justify-between transition-all">
-          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
+          <div className="flex items-center gap-2 max-w-[1760px] mx-auto w-full">
             <AlertTriangle className="w-4 h-4 shrink-0 animate-pulse text-amber-200" />
             <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <span className="font-semibold">
@@ -3118,7 +3118,7 @@ export default function App() {
       {/* Remote External Update Notification Banner (Multi-User Concurrent Edit Protection) */}
       {(remoteUpdates[activeProjectId]?.dbUpdated || remoteUpdates[activeProjectId]?.ledgerUpdated) && (
         <div className="bg-emerald-700 text-white text-xs py-2.5 px-4 shadow-sm flex items-center justify-between transition-all">
-          <div className="flex items-center gap-2.5 max-w-7xl mx-auto w-full">
+          <div className="flex items-center gap-2.5 max-w-[1760px] mx-auto w-full">
             <GitMerge className="w-4 h-4 shrink-0 text-emerald-200" />
             <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <span className="font-medium">
@@ -3159,7 +3159,7 @@ export default function App() {
       {/* Auto-Sync Notification Banner */}
       {syncNotice && (
         <div className="bg-indigo-600 text-white text-xs py-2 px-4 shadow-xs flex items-center justify-between transition-all">
-          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
+          <div className="flex items-center gap-2 max-w-[1760px] mx-auto w-full">
             <Bell className="w-3.5 h-3.5 shrink-0" />
             <span className="font-medium">{syncNotice}</span>
           </div>
@@ -3170,7 +3170,7 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
+      <main className="flex-1 max-w-[1760px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
         
         {/* Tab 1: Equipment Database */}
         {activeTab === 'database' && (
@@ -3198,35 +3198,10 @@ export default function App() {
           />
         )}
 
-        {/* Tab 2A: Initial Specification Creation */}
+        {/* Tab 2A: Initial Specification Creation (with Drag & Drop Cell Mapping) */}
         {activeTab === 'spec_initial' && (
           <SpecDashboardTab
             key={`spec_initial_${activeProjectId}`}
-            mode="initial"
-            items={items}
-            categories={projectCategories}
-            templates={templates}
-            activeProjectId={activeProjectId}
-            currentProject={currentProject}
-            ledgerRecords={activeLedgerRecords}
-            templateFolderState={templateFolderState}
-            onReconnectTemplateFolder={handleSyncTemplateFolder}
-            onConfirmIssuance={handleConfirmSpecIssuance}
-            onCreateNewLedgerFile={handleCreateNewLedgerFile}
-            onRelinkLedgerFile={handleRelinkLedgerFile}
-            onReconnectLedgerFile={handleReconnectLedgerFile}
-            onOpenAdminMapping={(tplId) => {
-              setAdminInitialTemplateId(tplId);
-              handleTabChange('templates');
-            }}
-            onUpdateTemplates={handleUpdateAllTemplates}
-          />
-        )}
-
-        {/* Tab 2A-Test: Specification Creation Test Page (Drag & Drop Cell Mapping) */}
-        {activeTab === 'spec_initial_test' && (
-          <SpecDashboardTab
-            key={`spec_initial_test_${activeProjectId}`}
             mode="initial"
             enableDragDropMapping={true}
             items={items}
@@ -3238,9 +3213,6 @@ export default function App() {
             templateFolderState={templateFolderState}
             onReconnectTemplateFolder={handleSyncTemplateFolder}
             onConfirmIssuance={handleConfirmSpecIssuance}
-            onCreateNewLedgerFile={handleCreateNewLedgerFile}
-            onRelinkLedgerFile={handleRelinkLedgerFile}
-            onReconnectLedgerFile={handleReconnectLedgerFile}
             onOpenAdminMapping={(tplId) => {
               setAdminInitialTemplateId(tplId);
               handleTabChange('templates');
@@ -3265,9 +3237,6 @@ export default function App() {
             onReconnectTemplateFolder={handleSyncTemplateFolder}
             onConfirmIssuance={handleConfirmSpecIssuance}
             onDeleteLedgerRecord={handleDeleteLedgerRecord}
-            onCreateNewLedgerFile={handleCreateNewLedgerFile}
-            onRelinkLedgerFile={handleRelinkLedgerFile}
-            onReconnectLedgerFile={handleReconnectLedgerFile}
             onOpenAdminMapping={(tplId) => {
               setAdminInitialTemplateId(tplId);
               handleTabChange('templates');
@@ -3403,7 +3372,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-2.5 px-6 text-xs text-slate-500 no-print">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-slate-400">
+        <div className="max-w-[1760px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-slate-400">
           <span>SpecForge · 機器仕様書作成システム (案件別カテゴリ完全分離 ＆ 塗装仕様1項目化対応)</span>
           <span>特記仕様書スキーマ(v1.1) · JSON手動/離脱時保存 · Excel読込</span>
         </div>

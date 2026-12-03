@@ -11,13 +11,12 @@ import {
   RefreshCw,
   AlertTriangle,
   FileCode,
-  Save,
-  FlaskConical
+  Save
 } from 'lucide-react';
 import { ProjectWorkspace } from '../types';
 import brandLogoUrl from '../assets/brand-logo.png?inline';
 
-export type AppTab = 'database' | 'spec_initial' | 'spec_initial_test' | 'spec_revision' | 'templates' | 'projects';
+export type AppTab = 'database' | 'spec_initial' | 'spec_revision' | 'templates' | 'projects';
 
 interface HeaderProps {
   activeTab: AppTab;
@@ -60,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="border-b border-slate-200 bg-white sticky top-0 z-30 shadow-2xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1760px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 gap-3">
           
           {/* Zone 1: Brand & Current Workspace */}
@@ -106,19 +105,6 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <FileText className="w-3.5 h-3.5" />
               <span>仕様書作成</span>
-            </button>
-
-            <button
-              onClick={() => onTabChange('spec_initial_test')}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'spec_initial_test'
-                  ? 'bg-emerald-700 text-white font-semibold shadow-2xs'
-                  : 'text-emerald-800 hover:text-emerald-950 hover:bg-emerald-50 border border-emerald-200/80'
-              }`}
-              title="プレビューへのドラッグ＆ドロップでセルマッピングを検証するテストページ"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              <span>仕様書作成（テストページ）</span>
             </button>
 
             <button

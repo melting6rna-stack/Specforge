@@ -761,6 +761,15 @@ export const ProjectSummaryTab: React.FC<ProjectSummaryTabProps> = ({
                 >
                   <span>ファイル変更</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onCreateNewLedgerFile?.(currentProject.id)}
+                  className="px-2.5 py-1.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                  title="新しい発行台帳JSONファイルを作成して切り替え"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>新規作成</span>
+                </button>
                 {onExportLedgerJson && (
                   <button
                     type="button"
@@ -1191,13 +1200,20 @@ export const ProjectSummaryTab: React.FC<ProjectSummaryTabProps> = ({
       {/* Detailed Project Basic Info Edit Modal */}
       <ProjectDetailModal
         isOpen={Boolean(selectedProjectForEdit)}
-        project={selectedProjectForEdit}
+        project={
+          selectedProjectForEdit
+            ? projects.find((p) => p.id === selectedProjectForEdit.id) || selectedProjectForEdit
+            : null
+        }
         onClose={() => setSelectedProjectForEdit(null)}
         onSave={(updated) => {
           onUpdateProject?.(updated);
           setSelectedProjectForEdit(null);
         }}
         onRelinkJson={onRelinkProjectFile}
+        onCreateNewLedger={onCreateNewLedgerFile}
+        onRelinkLedger={onRelinkLedgerFile}
+        onReconnectLedger={onReconnectLedgerFile}
         onDeleteProject={onDeleteProject}
       />
 

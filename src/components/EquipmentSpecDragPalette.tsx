@@ -19,6 +19,8 @@ import {
 
 interface EquipmentSpecDragPaletteProps {
   orderedActiveItems: EquipmentItem[];
+  selectedSlotIdx?: number;
+  onSelectSlotIdx?: (idx: number) => void;
   activeTemplate: SpecTemplate;
   dndMode: DragDropMode;
   onChangeDndMode: (mode: DragDropMode) => void;
@@ -38,6 +40,8 @@ interface EquipmentSpecDragPaletteProps {
 
 export const EquipmentSpecDragPalette: React.FC<EquipmentSpecDragPaletteProps> = ({
   orderedActiveItems,
+  selectedSlotIdx: controlledSlotIdx,
+  onSelectSlotIdx,
   activeTemplate,
   dndMode,
   onChangeDndMode,
@@ -54,8 +58,14 @@ export const EquipmentSpecDragPalette: React.FC<EquipmentSpecDragPaletteProps> =
   onDownloadMappingJson,
   isSavingMapping = false,
 }) => {
-  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [internalSlotIdx, setInternalSlotIdx] = useState<number>(0);
   const [onlyUnmapped, setOnlyUnmapped] = useState<boolean>(true);
+
+  const selectedSlotIdx = controlledSlotIdx !== undefined ? controlledSlotIdx : internalSlotIdx;
+  const handleSelectSlot = (idx: number) => {
+    setInternalSlotIdx(idx);
+    onSelectSlotIdx?.(idx);
+  };
 
   const maxSlots = Math.min(orderedActiveItems.length, 4);
   const effectiveSlotIdx = (selectedSlotIdx < maxSlots ? selectedSlotIdx : 0) as 0 | 1 | 2 | 3;
@@ -149,7 +159,7 @@ export const EquipmentSpecDragPalette: React.FC<EquipmentSpecDragPaletteProps> =
               <button
                 key={it.id}
                 type="button"
-                onClick={() => setSelectedSlotIdx(idx)}
+                onClick={() => handleSelectSlot(idx)}
                 className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors cursor-pointer border ${
                   isActive
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'

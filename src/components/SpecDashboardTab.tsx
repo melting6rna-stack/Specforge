@@ -15,7 +15,6 @@ import {
   Edit3,
   GitBranch,
   History,
-  Plus,
   X,
   Check,
   AlertTriangle,
@@ -24,10 +23,10 @@ import {
   Sparkles,
   HardDrive,
   FolderOpen,
-  FlaskConical,
   Unlink,
   Undo2,
   Save,
+  GripVertical,
 } from 'lucide-react';
 import {
   EquipmentItem,
@@ -75,9 +74,6 @@ interface SpecDashboardTabProps {
   onReconnectTemplateFolder?: () => void;
   onConfirmIssuance?: (record: SpecIssuanceRecord) => Promise<{ savedToDisk: boolean; needsPermission?: boolean }>;
   onDeleteLedgerRecord?: (recordId: string) => void;
-  onCreateNewLedgerFile?: (projectId: string) => void;
-  onRelinkLedgerFile?: (projectId: string) => void;
-  onReconnectLedgerFile?: (projectId: string) => void;
   onOpenAdminMapping?: (templateId: string) => void;
   onUpdateTemplates?: (templates: SpecTemplate[]) => void;
   onSaveMappingToFolder?: (template: SpecTemplate) => Promise<{ writtenToFolder: boolean; fileName: string }>;
@@ -108,9 +104,6 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
   onReconnectTemplateFolder,
   onConfirmIssuance,
   onDeleteLedgerRecord,
-  onCreateNewLedgerFile,
-  onRelinkLedgerFile,
-  onReconnectLedgerFile,
   onOpenAdminMapping,
   onUpdateTemplates,
   onSaveMappingToFolder,
@@ -158,10 +151,13 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
     return found ? normalizeSpecTemplate(found) : found;
   }, [templates, selectedTemplateId]);
 
-  // Selected Equipment Items (slots 1..4)
+  // Selected Equipment Items (ordered slots: 1種類目, 2種類目, 3種類目, 4種類目...)
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
-  const [primaryItemId, setPrimaryItemId] = useState<string>('');
+  const [activeEditingItemId, setActiveEditingItemId] = useState<string>('');
   const [itemToAddId, setItemToAddId] = useState<string>('');
+  const [draggingEquipId, setDraggingEquipId] = useState<string | null>(null);
+  const [dragOverEquipIdx, setDragOverEquipIdx] = useState<number | null>(null);
+  const skipNextPrimaryResetRef = useRef<boolean>(false);
 
   // Form Values & Transfer Tracking
   const [formValues, setFormValues] = useState<Record<string, any>>({});
@@ -228,39 +224,55 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
     if (projectItems.length > 0) {
       if (selectedItemIds.length === 0) {
         setSelectedItemIds([projectItems[0].id]);
-        setPrimaryItemId(projectItems[0].id);
+        setActiveEditingItemId(projectItems[0].id);
       } else {
         const validIds = selectedItemIds.filter((id) => projectItems.some((it) => it.id === id));
         if (validIds.length === 0) {
           setSelectedItemIds([projectItems[0].id]);
-          setPrimaryItemId(projectItems[0].id);
-        } else if (!validIds.includes(primaryItemId)) {
-          setPrimaryItemId(validIds[0]);
+          setActiveEditingItemId(projectItems[0].id);
+        } else {
+          if (validIds.length !== selectedItemIds.length) {
+            setSelectedItemIds(validIds);
+          }
+          if (!validIds.includes(activeEditingItemId)) {
+            setActiveEditingItemId(validIds[0]);
+          }
         }
       }
     } else {
       setSelectedItemIds([]);
-      setPrimaryItemId('');
+      setActiveEditingItemId('');
     }
   }, [projectItems, mode]);
 
-  const activeItems = useMemo(() => {
-    return projectItems.filter((it) => selectedItemIds.includes(it.id));
+  const orderedActiveItems = useMemo(() => {
+    const byId = new Map(projectItems.map((it) => [it.id, it]));
+    return selectedItemIds
+      .map((id) => byId.get(id))
+      .filter((it): it is EquipmentItem => Boolean(it));
   }, [projectItems, selectedItemIds]);
+
+  const activeItems = orderedActiveItems;
 
   const unselectedItems = useMemo(() => {
     return projectItems.filter((it) => !selectedItemIds.includes(it.id));
   }, [projectItems, selectedItemIds]);
 
+  // 1種類目（仕様書番号・台帳代表などの基準となる先頭機器）
   const primaryItem = useMemo(() => {
-    return projectItems.find((it) => it.id === primaryItemId) || activeItems[0] || projectItems[0];
-  }, [projectItems, primaryItemId, activeItems]);
+    return orderedActiveItems[0] || projectItems[0];
+  }, [orderedActiveItems, projectItems]);
 
-  const orderedActiveItems = useMemo(() => {
-    if (!primaryItem) return activeItems;
-    if (!activeItems.some((it) => it.id === primaryItem.id)) return activeItems;
-    return [primaryItem, ...activeItems.filter((it) => it.id !== primaryItem.id)];
-  }, [activeItems, primaryItem]);
+  // 現在編集対象としてボタン選択中の機器（順番・種類とは独立）
+  const activeEditingSlotIdx = useMemo(() => {
+    if (orderedActiveItems.length === 0) return 0;
+    const idx = orderedActiveItems.findIndex((it) => it.id === activeEditingItemId);
+    return idx >= 0 ? idx : 0;
+  }, [orderedActiveItems, activeEditingItemId]);
+
+  const editingItem = useMemo(() => {
+    return orderedActiveItems[activeEditingSlotIdx] || primaryItem;
+  }, [orderedActiveItems, activeEditingSlotIdx, primaryItem]);
 
   const ledgerTitlePreview = useMemo(() => {
     return formatEquipmentTagRangeTitle(orderedActiveItems);
@@ -475,6 +487,10 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
       skipNextTemplateResetRef.current = null;
       return;
     }
+    if (skipNextPrimaryResetRef.current) {
+      skipNextPrimaryResetRef.current = false;
+      return;
+    }
     const initialVals: Record<string, any> = {};
 
     const fields: SpecFieldMapping[] = activeTemplate.fields || [];
@@ -569,7 +585,7 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
       const validIds = rawIds.filter((id) => projectItems.some((it) => it.id === id));
       setSelectedItemIds(validIds);
       const targetPrimary = latestSnap?.primaryItemId || record.primaryItemId || validIds[0] || '';
-      setPrimaryItemId(validIds.includes(targetPrimary) ? targetPrimary : validIds[0] || '');
+      setActiveEditingItemId(validIds.includes(targetPrimary) ? targetPrimary : validIds[0] || '');
 
       // Restore formValues, cellOverrides, customColWidths from snapshot
       setFormValues(latestSnap?.formValues ? { ...latestSnap.formValues } : {});
@@ -692,21 +708,60 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
     setChangedCells(merged);
   }, [mode, loadedSnapshot, autoTrackDiff, currentAutoDiffCells, manualAddedCells, manualRemovedCells]);
 
-  // Equipment add/remove handlers
+  // Equipment add / remove / drag-reorder handlers
+  const syncTransferForOrderedIds = useCallback(
+    (nextIds: string[], preserveExistingForm: boolean) => {
+      if (!activeTemplate) return;
+      const byId = new Map(projectItems.map((it) => [it.id, it]));
+      const nextOrdered = nextIds
+        .map((id) => byId.get(id))
+        .filter((it): it is EquipmentItem => Boolean(it));
+      if (nextOrdered.length === 0) return;
+      if (preserveExistingForm) {
+        skipNextPrimaryResetRef.current = true;
+      }
+      const { newVals, matchedMap } = transferSpecsFromEquipment(
+        nextOrdered[0],
+        activeTemplate,
+        formValues,
+        nextOrdered
+      );
+      setFormValues(newVals);
+      setTransferredFieldsMap(matchedMap);
+      setRenderCounter((c) => c + 1);
+    },
+    [activeTemplate, projectItems, transferSpecsFromEquipment, formValues]
+  );
+
   const handleAddEquipment = () => {
     if (!itemToAddId) return;
-    setSelectedItemIds((prev) => [...prev, itemToAddId]);
+    const nextIds = [...selectedItemIds, itemToAddId];
+    setSelectedItemIds(nextIds);
     setItemToAddId('');
+    if (mode === 'initial') {
+      syncTransferForOrderedIds(nextIds, true);
+    }
   };
 
   const handleRemoveEquipment = (idToRemove: string) => {
-    setSelectedItemIds((prev) => prev.filter((id) => id !== idToRemove));
-    if (primaryItemId === idToRemove) {
-      const remaining = selectedItemIds.filter((id) => id !== idToRemove);
-      if (remaining.length > 0) {
-        setPrimaryItemId(remaining[0]);
-      }
+    const nextIds = selectedItemIds.filter((id) => id !== idToRemove);
+    setSelectedItemIds(nextIds);
+    if (activeEditingItemId === idToRemove) {
+      setActiveEditingItemId(nextIds[0] || '');
     }
+    if (mode === 'initial') {
+      syncTransferForOrderedIds(nextIds, true);
+    }
+  };
+
+  const handleReorderEquipment = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    if (fromIdx >= selectedItemIds.length || toIdx >= selectedItemIds.length) return;
+    const nextIds = [...selectedItemIds];
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    setSelectedItemIds(nextIds);
+    syncTransferForOrderedIds(nextIds, true);
   };
 
   // Manual field change
@@ -1206,8 +1261,8 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
           ? `「${title}」(Rev.${selectedRevision}) を確定し、発行台帳JSON保存とExcel出力が完了しました。`
           : `「${title}」(Rev.${selectedRevision}) を確定・Excel出力しました（ブラウザ内台帳に保存済${
               currentProject?.linkedLedgerFileName
-                ? '／台帳JSONファイルへの書込は再許可が必要です'
-                : '／台帳JSONファイルは案件サマリーから新規作成・紐づけできます'
+                ? '／台帳JSONファイルへの書込は「案件サマリー・JSON」タブで再許可してください'
+                : '／台帳JSONファイルは「案件サマリー・JSON」タブから新規作成・紐づけできます'
             }）。`
       );
       setTimeout(() => setExportNotice(''), 6000);
@@ -1518,17 +1573,10 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Mode Banner */}
-      <div className={`bg-white border rounded-xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        enableDragDropMapping ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200'
-      }`}>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            {enableDragDropMapping ? (
-              <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded font-mono inline-flex items-center gap-1">
-                <FlaskConical className="w-3 h-3" />
-                <span>テストページ · D&amp;Dマッピング</span>
-              </span>
-            ) : mode === 'initial' ? (
+            {mode === 'initial' ? (
               <span className="text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded font-mono">
                 初版作成 (Rev.0)
               </span>
@@ -1538,57 +1586,38 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
               </span>
             )}
             <h1 className="text-base font-bold text-slate-900">
-              {enableDragDropMapping
-                ? '仕様書作成（テストページ：ドラッグ＆ドロップセル配置）'
-                : mode === 'initial'
+              {mode === 'initial'
                 ? '仕様書作成スタジオ（初版作成 ＆ 台帳登録）'
                 : '仕様書改訂スタジオ（発行台帳から読込・差分ハイライト）'}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            {enableDragDropMapping
-              ? '既存のセルマッピングに加え、左カラムの機器仕様チップを右側のプレビューセルへドラッグ＆ドロップして配置（マッピング登録／今回のみ貼付を切替可能）を検証できます。'
-              : mode === 'initial'
-              ? 'テンプレートと機器を選択して仕様内容を入力し、「確定」ボタンでExcel出力と発行台帳JSONへの初版登録を行います。'
+            {mode === 'initial'
+              ? 'テンプレートと機器を選択して仕様内容を入力（機器仕様チップをプレビューセルへドラッグ＆ドロップで配置可能）し、「確定」ボタンでExcel出力と発行台帳JSONへの初版登録を行います。'
               : '過去の発行台帳から機器番号タイトルを選択するだけで複数機器と前版内容を復元。変更箇所の赤文字・赤枠指定と改訂履歴追記を行えます。'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {currentProject?.needsLedgerPermission && currentProject?.linkedLedgerFileName ? (
-            <button
-              type="button"
-              onClick={() => onReconnectLedgerFile?.(activeProjectId)}
-              className="px-3 py-1.5 text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
+          {currentProject?.linkedLedgerFileName && (
+            <span
+              className={`text-[11px] font-mono px-2.5 py-1 rounded-md flex items-center gap-1.5 border ${
+                currentProject.needsLedgerPermission
+                  ? 'text-sky-900 bg-sky-50 border-sky-200'
+                  : 'text-indigo-800 bg-indigo-50 border-indigo-200'
+              }`}
+              title="台帳の作成・連動・変更は「案件サマリー・JSON」タブから行えます"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-sky-600" />
-              <span>台帳JSONを再接続 ({currentProject.linkedLedgerFileName})</span>
-            </button>
-          ) : !currentProject?.linkedLedgerFileName ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onCreateNewLedgerFile?.(activeProjectId)}
-                className="px-2.5 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md transition-colors flex items-center gap-1 cursor-pointer"
-                title="新規に発行台帳JSONファイルを作成して紐づけ"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>台帳JSON新規作成</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onRelinkLedgerFile?.(activeProjectId)}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors flex items-center gap-1 cursor-pointer"
-                title="既存の仕様書発行台帳JSONファイルを選択"
-              >
-                <HardDrive className="w-3.5 h-3.5 text-slate-500" />
-                <span>既存台帳読込</span>
-              </button>
-            </div>
-          ) : (
-            <span className="text-[11px] font-mono text-indigo-800 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-md flex items-center gap-1.5">
-              <HardDrive className="w-3.5 h-3.5 text-indigo-600" />
-              <span>台帳連動: {currentProject.linkedLedgerFileName}</span>
+              <HardDrive
+                className={`w-3.5 h-3.5 ${
+                  currentProject.needsLedgerPermission ? 'text-sky-600' : 'text-indigo-600'
+                }`}
+              />
+              <span>
+                {currentProject.needsLedgerPermission
+                  ? `台帳未接続: ${currentProject.linkedLedgerFileName}（案件サマリーで再開）`
+                  : `台帳連動: ${currentProject.linkedLedgerFileName}`}
+              </span>
             </span>
           )}
 
@@ -1642,7 +1671,7 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                 この案件の発行済み仕様書がまだ台帳に登録されていません
               </div>
               <p className="text-[11px] text-slate-500">
-                「仕様書作成」タブで仕様書を「確定」するか、上部の「既存台帳読込」から発行台帳JSONを読み込んでください。
+                「仕様書作成」タブで仕様書を「確定」するか、「案件サマリー・JSON」タブから発行台帳JSONを作成・紐づけしてください。
               </p>
             </div>
           ) : (
@@ -1801,9 +1830,9 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
       )}
 
       {/* Main Grid: Left = Forms & History, Right = Live Excel Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[420px_minmax(0,1fr)] xl:grid-cols-[460px_minmax(0,1fr)] gap-5">
+        {/* Left Column */}
+        <div className="space-y-4 min-w-0">
           {/* 1. Template Selector Card (Compact Scrollable Selector) */}
           <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2327,41 +2356,94 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-                <span>仕様書に含める機器 ({activeItems.length}件):</span>
-                <span className="text-[10px] text-slate-400">主仕様（転記元）をラジオで選択</span>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 flex-wrap">
+                <span>仕様書に含める機器 ({orderedActiveItems.length}件):</span>
+                <span className="text-[10px] text-slate-400 font-normal">
+                  ドラッグで種類・順番を変更 ／ ボタンで編集対象を選択
+                </span>
               </div>
 
-              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                 {orderedActiveItems.map((it, idx) => {
-                  const isPrimary = it.id === primaryItem?.id;
-                  const slotLabel = idx === 0 ? '1種類目 (主仕様)' : `${idx + 1}種類目`;
+                  const isEditing = it.id === editingItem?.id;
+                  const isDraggingRow = draggingEquipId === it.id;
+                  const isDragOverRow = dragOverEquipIdx === idx && draggingEquipId !== null && draggingEquipId !== it.id;
+                  const slotLabel = `${idx + 1}種類目`;
                   return (
                     <div
                       key={it.id}
-                      className={`flex items-center justify-between p-2.5 rounded-lg border text-xs transition-colors ${
-                        isPrimary ? 'bg-indigo-50/80 border-indigo-300 shadow-2xs' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                      draggable={orderedActiveItems.length > 1}
+                      onDragStart={(e) => {
+                        if (orderedActiveItems.length <= 1) return;
+                        setDraggingEquipId(it.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        try {
+                          e.dataTransfer.setData('application/x-specforge-equip-order', it.id);
+                        } catch {
+                          // ignore dataTransfer restriction
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        if (!draggingEquipId) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverEquipIdx !== idx) {
+                          setDragOverEquipIdx(idx);
+                        }
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverEquipIdx === idx) {
+                          setDragOverEquipIdx(null);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!draggingEquipId) return;
+                        e.preventDefault();
+                        const fromIdx = orderedActiveItems.findIndex((x) => x.id === draggingEquipId);
+                        if (fromIdx >= 0 && fromIdx !== idx) {
+                          handleReorderEquipment(fromIdx, idx);
+                        }
+                        setDraggingEquipId(null);
+                        setDragOverEquipIdx(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingEquipId(null);
+                        setDragOverEquipIdx(null);
+                      }}
+                      className={`flex items-center justify-between gap-2 p-2 rounded-lg border text-xs transition-all ${
+                        isDraggingRow
+                          ? 'opacity-45 border-dashed border-indigo-400 bg-indigo-50/40'
+                          : isDragOverRow
+                          ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50'
+                          : isEditing
+                          ? 'bg-indigo-50/80 border-indigo-300 shadow-2xs'
+                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100/80'
                       }`}
                     >
-                      <div className="flex items-center gap-2 truncate">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {orderedActiveItems.length > 1 && (
+                          <span
+                            className="text-slate-400 hover:text-indigo-600 cursor-grab active:cursor-grabbing shrink-0 p-0.5"
+                            title="ドラッグして種類・順番を入れ替え"
+                          >
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                            idx === 0 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
+                            idx === 0
+                              ? 'bg-slate-800 text-white'
+                              : 'bg-slate-200 text-slate-700'
                           }`}
+                          title={
+                            orderedActiveItems.length > 1
+                              ? `${slotLabel}（ドラッグ＆ドロップで順番変更可能）`
+                              : slotLabel
+                          }
                         >
                           {slotLabel}
                         </span>
-
-                        <button
-                          type="button"
-                          onClick={() => setPrimaryItemId(it.id)}
-                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer ${
-                            isPrimary ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white'
-                          }`}
-                          title={isPrimary ? '主仕様（転記元）として選択中' : 'この機器を主仕様（1種類目）に設定'}
-                        >
-                          {isPrimary && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-                        </button>
 
                         {it.equipmentType && (
                           <span className="font-mono text-[10px] bg-indigo-100 text-indigo-800 font-bold px-1 py-0.2 rounded shrink-0">
@@ -2376,16 +2458,53 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                         </span>
                       </div>
 
-                      {activeItems.length > 1 && (
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => handleRemoveEquipment(it.id)}
-                          className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors ml-1 cursor-pointer shrink-0"
-                          title="この機器を仕様書から除外"
+                          draggable={false}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveEditingItemId(it.id);
+                          }}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
+                            isEditing
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700'
+                          }`}
+                          title={
+                            isEditing
+                              ? `${slotLabel}を現在編集中`
+                              : `${slotLabel}を編集対象として選択（順番・種類は変わりません）`
+                          }
                         >
-                          ✕
+                          {isEditing ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              <span>編集中</span>
+                            </>
+                          ) : (
+                            <>
+                              <Edit3 className="w-3 h-3" />
+                              <span>編集</span>
+                            </>
+                          )}
                         </button>
-                      )}
+
+                        {orderedActiveItems.length > 1 && (
+                          <button
+                            type="button"
+                            draggable={false}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveEquipment(it.id);
+                            }}
+                            className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+                            title="この機器を仕様書から除外"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -2420,6 +2539,11 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
             {enableDragDropMapping && activeTemplate && orderedActiveItems.length > 0 ? (
               <EquipmentSpecDragPalette
                 orderedActiveItems={orderedActiveItems}
+                selectedSlotIdx={activeEditingSlotIdx}
+                onSelectSlotIdx={(idx) => {
+                  const target = orderedActiveItems[idx];
+                  if (target) setActiveEditingItemId(target.id);
+                }}
                 activeTemplate={activeTemplate}
                 dndMode={dndMode}
                 onChangeDndMode={setDndMode}
@@ -2440,16 +2564,18 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                 isSavingMapping={isSavingDndMapping}
               />
             ) : (
-              primaryItem && (
+              editingItem && (
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-                    <span>主仕様機器「{primaryItem.name}」の登録仕様一覧:</span>
-                    <span className="font-mono text-indigo-600 font-bold">{primaryItem.tagNo || '-'}</span>
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 gap-2">
+                    <span className="truncate">
+                      編集中（{activeEditingSlotIdx + 1}種類目）「{editingItem.name}」の登録仕様一覧:
+                    </span>
+                    <span className="font-mono text-indigo-600 font-bold shrink-0">{editingItem.tagNo || '-'}</span>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
-                    {primaryItem.specs && primaryItem.specs.length > 0 ? (
-                      primaryItem.specs.map((spec) => (
+                    {editingItem.specs && editingItem.specs.length > 0 ? (
+                      editingItem.specs.map((spec) => (
                         <span
                           key={spec.id}
                           className="inline-flex items-center gap-1 bg-white border border-indigo-200 px-2 py-1 rounded text-[11px] font-mono shadow-2xs"
@@ -2461,19 +2587,19 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                       ))
                     ) : (
                       <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
-                        {primaryItem.diameter && primaryItem.diameter !== '-' && (
-                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded">口径: {primaryItem.diameter}</span>
+                        {editingItem.diameter && editingItem.diameter !== '-' && (
+                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded">口径: {editingItem.diameter}</span>
                         )}
-                        {primaryItem.material && primaryItem.material !== '-' && (
-                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded">材質: {primaryItem.material}</span>
+                        {editingItem.material && editingItem.material !== '-' && (
+                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded">材質: {editingItem.material}</span>
                         )}
                       </div>
                     )}
 
-                    {primaryItem.deliveryDate && (
+                    {editingItem.deliveryDate && (
                       <span className="inline-flex items-center gap-1 bg-white border border-slate-200 px-2 py-1 rounded text-[11px] font-mono">
                         <span className="text-slate-500 font-sans">納期:</span>
-                        <span className="font-semibold text-slate-800">{primaryItem.deliveryDate}</span>
+                        <span className="font-semibold text-slate-800">{editingItem.deliveryDate}</span>
                       </span>
                     )}
                   </div>
@@ -2485,13 +2611,37 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
           {/* 4. 仕様・受渡条件 */}
           {specFields.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">
-              <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 border-b border-slate-100 pb-2">
-                <span>⚙️ 仕様・受渡条件 (プルダウン選択)</span>
-              </h2>
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 flex-wrap">
+                <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <span>⚙️ 仕様・受渡条件</span>
+                </h2>
+                {orderedActiveItems.length > 1 && editingItem && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono">
+                    編集中: {activeEditingSlotIdx + 1}種類目 [{editingItem.tagNo || '未割当'}]
+                  </span>
+                )}
+              </div>
               <div className="space-y-3">
                 {specFields.map((field) => {
-                  const transferTag = transferredFieldsMap[field.id];
-                  const isSelected = focusedFieldId === field.id || selectedCellMappedField?.id === field.id;
+                  const slotFormKey =
+                    activeEditingSlotIdx === 1 && field.cellSlot2?.trim()
+                      ? `${field.id}__slot2`
+                      : activeEditingSlotIdx === 2 && field.cellSlot3?.trim()
+                      ? `${field.id}__slot3`
+                      : activeEditingSlotIdx === 3 && field.cellSlot4?.trim()
+                      ? `${field.id}__slot4`
+                      : field.id;
+                  const slotCellAddr =
+                    activeEditingSlotIdx === 1 && field.cellSlot2?.trim()
+                      ? field.cellSlot2.trim().toUpperCase()
+                      : activeEditingSlotIdx === 2 && field.cellSlot3?.trim()
+                      ? field.cellSlot3.trim().toUpperCase()
+                      : activeEditingSlotIdx === 3 && field.cellSlot4?.trim()
+                      ? field.cellSlot4.trim().toUpperCase()
+                      : (field.cell || '').trim().toUpperCase();
+                  const isSlotSpecific = slotFormKey !== field.id;
+                  const transferTag = !isSlotSpecific ? transferredFieldsMap[field.id] : undefined;
+                  const isSelected = focusedFieldId === slotFormKey || selectedCellMappedField?.id === field.id;
                   return (
                     <div
                       key={field.id}
@@ -2499,19 +2649,30 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                         isSelected ? 'bg-indigo-50/60 border-indigo-300 shadow-2xs' : 'border-transparent'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5 flex-wrap">
                           <span>{field.label}</span>
-                          {field.cell && (
+                          {activeEditingSlotIdx > 0 && (
+                            <span
+                              className={`text-[9px] font-bold px-1 py-0.2 rounded ${
+                                isSlotSpecific
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {isSlotSpecific ? `${activeEditingSlotIdx + 1}種類目` : '共通/1種類目'}
+                            </span>
+                          )}
+                          {slotCellAddr && (
                             <button
                               type="button"
                               onClick={() => {
-                                setSelectedCellAddress(field.cell.toUpperCase());
-                                setFocusedFieldId(field.id);
+                                setSelectedCellAddress(slotCellAddr);
+                                setFocusedFieldId(slotFormKey);
                               }}
                               className="font-mono text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded hover:bg-indigo-100 hover:text-indigo-700 cursor-pointer"
                             >
-                              {field.cell}
+                              {slotCellAddr}
                             </button>
                           )}
                         </label>
@@ -2523,12 +2684,12 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                       </div>
                       {field.options && field.options.length > 0 ? (
                         <select
-                          value={formValues[field.id] ?? ''}
+                          value={formValues[slotFormKey] ?? ''}
                           onFocus={() => {
-                            setFocusedFieldId(field.id);
-                            if (field.cell) setSelectedCellAddress(field.cell.toUpperCase());
+                            setFocusedFieldId(slotFormKey);
+                            if (slotCellAddr) setSelectedCellAddress(slotCellAddr);
                           }}
-                          onChange={(e) => handleFieldChange(field.id, e.target.value)}
+                          onChange={(e) => handleFieldChange(slotFormKey, e.target.value)}
                           className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-hidden cursor-pointer"
                         >
                           {field.options.map((opt, idx) => (
@@ -2540,12 +2701,12 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
                       ) : (
                         <input
                           type="text"
-                          value={formValues[field.id] ?? ''}
+                          value={formValues[slotFormKey] ?? ''}
                           onFocus={() => {
-                            setFocusedFieldId(field.id);
-                            if (field.cell) setSelectedCellAddress(field.cell.toUpperCase());
+                            setFocusedFieldId(slotFormKey);
+                            if (slotCellAddr) setSelectedCellAddress(slotCellAddr);
                           }}
-                          onChange={(e) => handleFieldChange(field.id, e.target.value)}
+                          onChange={(e) => handleFieldChange(slotFormKey, e.target.value)}
                           className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-hidden"
                         />
                       )}
@@ -2693,8 +2854,8 @@ export const SpecDashboardTab: React.FC<SpecDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Excel Spreadsheet Live View (7 cols, sticky) */}
-        <div className="lg:col-span-7 space-y-3 lg:sticky lg:top-[68px] lg:self-start">
+        {/* Right Column: Excel Spreadsheet Live View (sticky) */}
+        <div className="space-y-3 min-w-0 lg:sticky lg:top-[68px] lg:self-start">
           <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">

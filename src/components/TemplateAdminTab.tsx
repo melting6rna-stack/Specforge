@@ -636,10 +636,10 @@ export const TemplateAdminTab: React.FC<TemplateAdminTabProps> = ({
       )}
 
       {/* Main Layout Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5">
         
-        {/* Left Column: Template List (3 cols) */}
-        <div className="lg:col-span-3 space-y-3">
+        {/* Left Column: Template List */}
+        <div className="space-y-3 min-w-0">
           <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs space-y-2">
             <div className="text-xs font-bold text-slate-900 border-b border-slate-100 pb-2 flex items-center justify-between">
               <span>登録テンプレート一覧</span>
@@ -710,8 +710,8 @@ export const TemplateAdminTab: React.FC<TemplateAdminTabProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Template Detail & Mapping Editor (9 cols) */}
-        <div className="lg:col-span-9 space-y-4">
+        {/* Right Column: Template Detail & Mapping Editor */}
+        <div className="space-y-4 min-w-0">
           {!activeTpl ? (
             <div className="bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center space-y-3">
               <FileSpreadsheet className="w-8 h-8 text-slate-300 mx-auto" />
